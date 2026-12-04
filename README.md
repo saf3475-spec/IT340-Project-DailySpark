@@ -25,6 +25,22 @@ Request path: browser → Nginx (fe01) → `/api` → Express (be01) → Postgre
 | db01 | 5432 from 192.168.56.11 | none (NAT toggled on for updates only) |
 | log01 | none yet | none |
 
+## Planned firewall rules (Milestone 3)
+
+These rules are planned but not yet active. Each one names the sender, the destination and the port.
+
+| VM | Direction | Rule | Purpose |
+|---|---|---|---|
+| fe01 | in | 443/tcp from anywhere | HTTPS for the site (optional, earns more credit) |
+| be01 | out | 443/tcp to each API's IP, on the NAT adapter (enp0s3) | Fetch daily content from Wikimedia, ZenQuotes, uselessfacts and dictionaryapi. Each IP is listed on its own, never "allow all". |
+| be01 | out | 53 to the NAT resolver 10.0.2.3 | DNS, so the API hostnames can be looked up |
+| be01 | out | 123/udp | Time sync (NTP) |
+| be01 | out | 22/tcp to 192.168.56.13 | Send logs to log01 |
+| log01 | in | 22/tcp from 192.168.56.11 | Receive logs from be01 only |
+| all | in/out | Temporary allow, then delete | `git`, `apt` and `npm` updates (53, 443, and 80 if needed) |
+
+The API IP addresses will be recorded with the date they were resolved, because they can change.
+
 # Database setup (db01)
 - PostgreSQL listens on localhost and 192.168.56.12 (`listen_addresses`).
 - `pg_hba.conf` allows only user `dsapp` to database `dailyspark` from 192.168.56.11/32 using scram-sha-256.
