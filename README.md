@@ -16,14 +16,21 @@ Members can also suggest questions for the community, which turns a passive read
 
 Request path: browser → Nginx (fe01) → `/api` → Express (be01) → PostgreSQL (db01). The back end is the only VM that talks to the database.
 
-# Firewall (UFW: default deny inbound and outbound)
+# Firewall (UFW: default deny inbound and outbound, logging on)
 
-| VM | Allowed inbound | Allowed outbound |
-|---|---|---|
-| fe01 | 80, 443 from anywhere | 192.168.56.11:3000 |
-| be01 | 3000 from 192.168.56.10 | 192.168.56.12:5432 |
-| db01 | 5432 from 192.168.56.11 | none (NAT toggled on for updates only) |
-| log01 | none yet | none |
+Every rule below names the sender, the destination and the port.
+
+| VM | Direction | Port | From (sender) | To (destination) | Purpose |
+|---|---|---|---|---|---|
+| fe01 | in | 80/tcp (IPv4 + IPv6) | Anywhere | fe01 | Website traffic to Nginx |
+| fe01 | out | 3000/tcp | 192.168.56.10 | 192.168.56.11 | Nginx passes `/api` requests to the back end |
+| fe01 | out | 67/udp (IPv4 + IPv6) | Anywhere | Anywhere | DHCP for the NAT adapter |
+| be01 | in | 3000/tcp | 192.168.56.10 | be01 | Only the front end can reach the API |
+| be01 | out | 5432/tcp | 192.168.56.11 | 192.168.56.12 | The API talks to PostgreSQL |
+| be01 | out | 67/udp (IPv4 + IPv6) | Anywhere | Anywhere | DHCP for the NAT adapter |
+| db01 | in | 5432/tcp | 192.168.56.11 | db01 | Only the back end can reach the database |
+| db01 | out | none | none | none | NAT is switched on only for updates |
+| log01 | in/out | none | none | none | Not configured yet |
 
 ## Planned firewall rules (Milestone 3)
 
