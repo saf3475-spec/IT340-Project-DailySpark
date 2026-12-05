@@ -55,9 +55,6 @@ These rules are planned but not yet active. Each one names the sender, the desti
 | VM | Direction | Rule | Purpose |
 |---|---|---|---|
 | fe01 | in | 443/tcp from anywhere | HTTPS for the site (optional, earns more credit) |
-| be01 | out | 443/tcp to each API's IP, on the NAT adapter (enp0s3) | Fetch daily content from Wikimedia, ZenQuotes, uselessfacts and dictionaryapi. Each IP is listed on its own, never "allow all". |
-| be01 | out | 53 to the NAT resolver 10.0.2.3 | DNS, so the API hostnames can be looked up |
-| be01 | out | 123/udp | Time sync (NTP) |
 | be01 | out | 22/tcp to 192.168.56.13 | Send logs to log01 |
 | log01 | in | 22/tcp from 192.168.56.11 | Receive logs from be01 only |
 | all | in/out | Temporary allow, then delete | `git`, `apt` and `npm` updates (53, 443, and 80 if needed) |
