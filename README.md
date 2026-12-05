@@ -28,6 +28,9 @@ Every rule below names the sender, the destination and the port.
 | be01 | in | 3000/tcp | 192.168.56.10 | be01 | Only the front end can reach the API |
 | be01 | out | 5432/tcp | 192.168.56.11 | 192.168.56.12 | The API talks to PostgreSQL |
 | be01 | out | 67/udp (IPv4 + IPv6) | Anywhere | Anywhere | DHCP for the NAT adapter |
+| be01 | out | 53/udp and 53/tcp | be01 NAT address (10.0.2.15) | 10.0.2.3 | DNS through the VirtualBox resolver, on enp0s3 |
+| be01 | out | 443/tcp | be01 NAT address | one rule per API IP (table below) | Fetch daily content, restricted by IP |
+| be01 | out | 123/udp | be01 NAT address | any | Time sync (NTP). Time servers rotate, so no single IP can be pinned |
 | db01 | in | 5432/tcp | 192.168.56.11 | db01 | Only the back end can reach the database |
 | db01 | out | none | none | none | NAT is switched on only for updates |
 | log01 | in/out | none | none | none | Not configured yet |
