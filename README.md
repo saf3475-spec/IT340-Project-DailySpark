@@ -35,6 +35,19 @@ Every rule below names the sender, the destination and the port.
 | db01 | out | none | none | none | NAT is switched on only for updates |
 | log01 | in/out | none | none | none | Not configured yet |
 
+## External API allow-list (be01)
+
+IPs resolved on 2026-12-05 at 03:36 UTC. If an API stops working, re-check its IP first.
+
+| API | Host | IP(s) |
+|---|---|---|
+| ZenQuotes | zenquotes.io | 164.90.138.201 |
+| Wikimedia (image, On This Day) | api.wikimedia.org | 208.80.154.224 |
+| Useless Facts | uselessfacts.jsph.pl | 167.235.107.212 |
+| Dictionary API | api.dictionaryapi.dev | 104.21.3.60, 172.67.153.59 |
+
+Known issue: be01 uses chrony, which defaults to encrypted NTS (4460/tcp, blocked). The plain-NTP rule is in place; switching chrony to plain NTP is planned with the MFA work.
+
 ## Planned firewall rules (Milestone 3)
 
 These rules are planned but not yet active. Each one names the sender, the destination and the port.
