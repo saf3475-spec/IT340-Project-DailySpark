@@ -1,4 +1,6 @@
 require('dotenv').config();
+const jwt = require('jsonwebtoken');
+const cookieParser = require('cookie-parser');
 const express = require('express');
 const bcrypt = require('bcrypt');
 const { Pool } = require('pg');
@@ -29,8 +31,24 @@ function log(event, details = {}) {
   fs.appendFile(path.join(__dirname, 'logs', 'app.log'), line, () => { });
 }
 
+//JSON Web Token configuration
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET.length < 32) {
+  log('CONFIG_ERROR', { message: 'JWT_SECRET missing or too short' });
+  process.exit(1);
+}
+const COOKIE_NAME = 'ds_token';
+const TOKEN_TTL_SECONDS = 60 * 60; // 1 hour
+const COOKIE_OPTS = {
+  httpOnly: true,       // JavaScript in the browser cannot read it
+  sameSite: 'strict',   // not sent on requests started by other sites
+  secure: false,        // set to true if we add HTTPS
+  path: '/',
+};
+
 const app = express();
 app.use(express.json({ limit: '10kb' }));
+app.use(cookieParser()); //middleware
 
 // Only accept requests that come from the front-end VM
 app.use((req, res, next) => {
@@ -44,6 +62,32 @@ app.use((req, res, next) => {
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', server: 'be01' });
+});
+
+// requireAuth and two routes
+// Runs before any route that needs a logged-in user
+function requireAuth(req, res, next) {
+  const token = req.cookies && req.cookies[COOKIE_NAME];
+  if (!token) return res.status(401).json({ error: 'Not logged in' });
+  try {
+    // Only accept HS256 so an attacker can't pick a weaker algorithm
+    req.user = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+    next();
+  } catch (err) {
+    log('AUTH_FAIL', { path: req.path, reason: err.name });
+    res.status(401).json({ error: 'Session expired or invalid' });
+  }
+}
+
+// Lets the React app ask "who am I?" (e.g. after a page reload)
+app.get('/api/me', requireAuth, (req, res) => {
+  res.json({ id: Number(req.user.sub), username: req.user.username });
+});
+
+app.post('/api/logout', (req, res) => {
+  res.clearCookie(COOKIE_NAME, COOKIE_OPTS);
+  log('LOGOUT', {});
+  res.json({ message: 'Logged out' });
 });
 
 app.post('/api/register', async (req, res) => {
@@ -87,13 +131,20 @@ app.post('/api/login', async (req, res) => {
   }
   try {
     const result = await pool.query(
-      'SELECT username, password_hash FROM users WHERE username = $1',
+      'SELECT id, username, password_hash FROM users WHERE username = $1',
       [username]
     );
     const user = result.rows[0];
     // Compare even when the user doesn't exist, so response time doesn't reveal valid usernames
     const ok = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
+    // checks token as well for a successful login
     if (user && ok) {
+      const token = jwt.sign(
+        { sub: String(user.id), username: user.username },
+        JWT_SECRET,
+        { algorithm: 'HS256', expiresIn: TOKEN_TTL_SECONDS }
+      );
+      res.cookie(COOKIE_NAME, token, { ...COOKIE_OPTS, maxAge: TOKEN_TTL_SECONDS * 1000 });
       log('LOGIN_OK', { username });
       return res.json({ message: 'Login successful', username: user.username });
     }
