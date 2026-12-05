@@ -55,6 +55,14 @@ app.post('/api/register', async (req, res) => {
   }
   try {
     const hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    // Hash proof for the custom log: describes the hash, never contains the password or full hash
+    log('PASSWORD_HASHED', {
+      username,
+      hash_algo: 'bcrypt',
+      cost: bcrypt.getRounds(hash),
+      hash_prefix: hash.slice(0, 7),
+      hash_length: hash.length,
+    });
     await pool.query(
       'INSERT INTO users (username, email, password_hash) VALUES ($1, $2, $3)',
       [username, email, hash]
