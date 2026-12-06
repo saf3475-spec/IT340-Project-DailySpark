@@ -3,6 +3,8 @@ import Layout from './components/Layout.jsx';
 import Home from './pages/Home.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
+import MfaSetup from './pages/MfaSetup.jsx';
+import MfaVerify from './pages/MfaVerify.jsx';
 
 export default function App() {
   return (
@@ -11,6 +13,8 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/mfa/setup" element={<MfaSetup />} />
+        <Route path="/mfa/verify" element={<MfaVerify />} />
         <Route path="*" element={<Home />} />
       </Route>
     </Routes>

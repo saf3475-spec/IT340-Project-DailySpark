@@ -1,14 +1,12 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { postJSON } from '../api.js';
-import { useAuth } from '../auth.jsx';
 
 export default function Login() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const justRegistered = Boolean(location.state && location.state.registered);
@@ -20,9 +18,10 @@ export default function Login() {
     const result = await postJSON('/api/login', { username, password });
     setBusy(false);
 
-    if (result.ok) {
-      login(result.data.username || username);
-      navigate('/');
+    if (result.ok && result.data.next === 'mfa_setup') {
+      navigate('/mfa/setup');
+    } else if (result.ok && result.data.next === 'mfa_verify') {
+      navigate('/mfa/verify');
     } else if (result.status === 401) {
       setError('Incorrect username or password.');
     } else if (result.status === 0) {
@@ -46,12 +45,12 @@ export default function Login() {
           <div className="field">
             <label htmlFor="username">Username</label>
             <input id="username" name="username" type="text" autoComplete="username" required
-                   maxLength={20} value={username} onChange={(e) => setUsername(e.target.value)} />
+              maxLength={20} value={username} onChange={(e) => setUsername(e.target.value)} />
           </div>
           <div className="field">
             <label htmlFor="password">Password</label>
             <input id="password" name="password" type="password" autoComplete="current-password" required
-                   maxLength={72} value={password} onChange={(e) => setPassword(e.target.value)} />
+              maxLength={72} value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="btn btn-block" type="submit" disabled={busy}>
