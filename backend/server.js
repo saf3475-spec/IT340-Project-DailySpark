@@ -194,7 +194,8 @@ app.get('/api/me', requireAuth, (req, res) => {
 });
 
 app.post('/api/logout', (req, res) => {
-  res.clearCookie(PENDING_COOKIE, COOKIE_OPTS);
+  res.clearCookie(COOKIE_NAME, COOKIE_OPTS);       // the real login cookie (ds_token)
+  res.clearCookie(PENDING_COOKIE, COOKIE_OPTS);    // a half-finished MFA login (ds_pending)
   log('LOGOUT', {});
   res.json({ message: 'Logged out' });
 });
