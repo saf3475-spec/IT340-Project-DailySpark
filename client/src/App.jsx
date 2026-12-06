@@ -5,6 +5,7 @@ import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
 import MfaSetup from './pages/MfaSetup.jsx';
 import MfaVerify from './pages/MfaVerify.jsx';
+import Search from './pages/Search.jsx';
 
 export default function App() {
   return (
@@ -15,6 +16,7 @@ export default function App() {
         <Route path="/register" element={<Register />} />
         <Route path="/mfa/setup" element={<MfaSetup />} />
         <Route path="/mfa/verify" element={<MfaVerify />} />
+        <Route path="/search" element={<Search />} />
         <Route path="*" element={<Home />} />
       </Route>
     </Routes>

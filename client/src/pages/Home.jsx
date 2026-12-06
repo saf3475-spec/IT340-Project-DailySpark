@@ -1,10 +1,48 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { getJSON } from '../api.js';
 import { useAuth } from '../auth.jsx';
+import ContentCard, { CARD_LABELS } from '../components/ContentCard.jsx';
 
-// Sample content for now. Later milestones fill these cards from the database and APIs.
+const ORDER = ['quote', 'image', 'fact', 'word', 'history', 'question'];
+
+// Shown when a content type has nothing stored for the day (keeps the grid tidy)
+function MissingCard({ type }) {
+  return (
+    <article className={`card card-${type} card-missing`}>
+      <h2 className="card-label">{CARD_LABELS[type]}</h2>
+      <p>Nothing here yet today. Check back soon.</p>
+    </article>
+  );
+}
+
 export default function Home() {
   const { user } = useAuth();
-  const action = (label) => (user ? null : <Link to="/login">{label}</Link>);
+  const [items, setItems] = useState([]);
+  const [status, setStatus] = useState('loading'); // loading | ready | error
+
+  useEffect(() => {
+    let cancelled = false;
+    getJSON('/api/content/today').then((result) => {
+      if (cancelled) return;
+      if (result.ok) {
+        setItems(result.data.items);
+        setStatus('ready');
+      } else {
+        setStatus('error');
+      }
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  // A comment was posted: bump that card's count without reloading
+  function bumpCount(id) {
+    setItems((previous) =>
+      previous.map((i) => (i.id === id ? { ...i, comment_count: i.comment_count + 1 } : i))
+    );
+  }
+
+  const byType = Object.fromEntries(items.map((i) => [i.type, i]));
 
   return (
     <div className="page">
@@ -14,59 +52,32 @@ export default function Home() {
           <p>
             {user
               ? `Welcome back, ${user}.`
-              : 'Six new posts every day. Log in to comment or bookmark.'}
+              : 'Fresh content every day. Log in to join the discussion.'}
           </p>
+          {items.length > 0 && <p className="hint">Showing content for {items[0].content_date}</p>}
         </div>
+        <Link className="btn btn-ghost" to="/search">Search and filter</Link>
       </div>
 
-      <div className="card-grid">
-        <article className="card card-quote">
-          <h2 className="card-label">Quote of the day</h2>
-          <blockquote>“Well begun is half done.”</blockquote>
-          <cite>Aristotle</cite>
-          <div className="card-foot"><span>12 comments</span>{action('Join the discussion')}</div>
-        </article>
+      {status === 'loading' && <p className="hint">Loading today’s Spark…</p>}
+      {status === 'error' && (
+        <p className="form-error" role="alert">Could not load today’s content. Please refresh the page.</p>
+      )}
 
-        <article className="card card-image">
-          <svg viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Placeholder illustration for the image of the day">
-            <rect width="320" height="240" fill="var(--tint)" />
-            <circle cx="220" cy="82" r="34" fill="var(--accent)" />
-            <path d="M0 190 L70 110 L120 160 L180 95 L260 175 L320 130 V240 H0Z" fill="var(--blue)" opacity=".55" />
-            <path d="M0 215 L90 150 L150 200 L230 140 L320 205 V240 H0Z" fill="var(--blue)" />
-          </svg>
-          <div className="card-body">
-            <h2 className="card-label">Image of the day</h2>
-            <p>A featured picture with its title and credit will appear here.</p>
-            <div className="card-foot"><span>7 comments</span>{action('Bookmark')}</div>
-          </div>
-        </article>
+      {status === 'ready' && (
+        <div className="card-grid">
+          {ORDER.map((type) =>
+            byType[type]
+              ? <ContentCard key={type} item={byType[type]} onCommentAdded={bumpCount} />
+              : <MissingCard key={type} type={type} />
+          )}
+        </div>
+      )}
 
-        <article className="card card-fact">
-          <h2 className="card-label">Fun fact</h2>
-          <p>Honey found in ancient Egyptian tombs was still safe to eat after thousands of years.</p>
-          <div className="card-foot"><span>3 comments</span></div>
-        </article>
-
-        <article className="card card-word">
-          <h2 className="card-label">Word of the day</h2>
-          <div className="word">petrichor<small>noun</small></div>
-          <p>The pleasant smell that follows rain on dry ground.</p>
-          <div className="card-foot"><span>5 comments</span></div>
-        </article>
-
-        <article className="card card-history">
-          <h2 className="card-label">On this day in history</h2>
-          <p><strong>1904:</strong> The first line of the New York City subway opens to the public.</p>
-          <div className="card-foot"><span>4 comments</span></div>
-        </article>
-
-        <article className="card card-question">
-          <h2 className="card-label">Question of the day</h2>
-          <div className="question-text">What’s a skill you picked up by accident?</div>
-          <span className="suggested-by">Suggested by @marisol_k</span>
-          <div className="card-foot"><span>18 answers</span>{action('Add yours')}</div>
-        </article>
-      </div>
+      <p className="credits">
+        Quotes provided by <a href="https://zenquotes.io/" target="_blank" rel="noopener noreferrer">ZenQuotes.io</a>.
+        Images and history from Wikimedia, facts from Useless Facts, and definitions from the Free Dictionary API.
+      </p>
     </div>
   );
 }
