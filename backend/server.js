@@ -339,6 +339,136 @@ app.post('/api/login', async (req, res) => {
   }
 });
 
+// ---- Content, comments and search ----
+const CONTENT_TYPES = ['quote', 'image', 'fact', 'word', 'history', 'question'];
+// ORDER BY cannot use $1 placeholders, so sort options are a fixed allow-list
+const SORTS = {
+  newest: 'c.content_date DESC, c.id DESC',
+  oldest: 'c.content_date ASC, c.id ASC',
+  comments: 'comment_count DESC, c.content_date DESC, c.id DESC',
+};
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const CONTENT_COLUMNS = `
+  c.id, c.content_date::text AS content_date, c.type, c.title, c.body,
+  c.credit, c.image_url, c.source_name,
+  (SELECT COUNT(*) FROM comments m WHERE m.content_id = c.id)::int AS comment_count`;
+
+// The newest day we have content for (usually today), in a fixed card order
+app.get('/api/content/today', async (req, res) => {
+  try {
+    const r = await pool.query(
+      `SELECT ${CONTENT_COLUMNS}
+       FROM content c
+       WHERE c.content_date = (SELECT MAX(content_date) FROM content)
+       ORDER BY array_position(ARRAY['quote','image','fact','word','history','question'], c.type)`
+    );
+    res.json({ items: r.rows });
+  } catch (err) {
+    log('CONTENT_ERROR', { path: req.path, message: err.message });
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Search and sort/filter: ?q=text&type=quote&from=2026-12-01&to=2026-12-31&sort=comments&limit=20&offset=0
+app.get('/api/content/search', async (req, res) => {
+  const { q, type, from, to, sort } = req.query;
+  const where = [];
+  const params = [];
+
+  if (q !== undefined) {
+    if (typeof q !== 'string' || q.length > 100) return res.status(400).json({ error: 'Invalid input' });
+    if (q.trim()) {
+      // escape \ % _ so the visitor's text is matched literally
+      params.push('%' + q.trim().replace(/[\\%_]/g, '\\$&') + '%');
+      const n = params.length;
+      where.push(`(c.title ILIKE $${n} OR c.body ILIKE $${n} OR c.credit ILIKE $${n})`);
+    }
+  }
+  if (type !== undefined) {
+    if (!CONTENT_TYPES.includes(type)) return res.status(400).json({ error: 'Invalid input' });
+    params.push(type);
+    where.push(`c.type = $${params.length}`);
+  }
+  for (const [value, op] of [[from, '>='], [to, '<=']]) {
+    if (value === undefined) continue;
+    if (typeof value !== 'string' || !DATE_RE.test(value)) return res.status(400).json({ error: 'Invalid input' });
+    params.push(value);
+    where.push(`c.content_date ${op} $${params.length}::date`);
+  }
+  const sortKey = sort === undefined ? 'newest' : sort;
+  if (typeof sortKey !== 'string' || !Object.hasOwn(SORTS, sortKey)) {
+    return res.status(400).json({ error: 'Invalid input' });
+  }
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
+  const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+
+  try {
+    const r = await pool.query(
+      `SELECT ${CONTENT_COLUMNS}
+       FROM content c
+       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+       ORDER BY ${SORTS[sortKey]}
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit + 1, offset]        // ask for one extra row to know if there is more
+    );
+    res.json({ items: r.rows.slice(0, limit), has_more: r.rows.length > limit });
+  } catch (err) {
+    if (err.code === '22007' || err.code === '22008') {   // e.g. 2026-02-31
+      return res.status(400).json({ error: 'Invalid input' });
+    }
+    log('SEARCH_ERROR', { message: err.message });
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Anyone can read a card's comments
+app.get('/api/content/:id/comments', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid input' });
+  try {
+    const r = await pool.query(
+      `SELECT m.id, u.username, m.body, m.created_at
+       FROM comments m JOIN users u ON u.id = m.user_id
+       WHERE m.content_id = $1
+       ORDER BY m.created_at ASC, m.id ASC
+       LIMIT 200`,
+      [id]
+    );
+    res.json({ comments: r.rows });
+  } catch (err) {
+    log('COMMENT_ERROR', { message: err.message });
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Only logged-in users can comment (requireAuth checks the cookie)
+app.post('/api/content/:id/comments', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const text = req.body && typeof req.body.text === 'string' ? req.body.text.trim() : '';
+  if (!Number.isInteger(id) || id < 1 || text.length < 1 || text.length > 1000) {
+    return res.status(400).json({ error: 'Invalid input' });
+  }
+  try {
+    const r = await pool.query(
+      'INSERT INTO comments (content_id, user_id, body) VALUES ($1, $2, $3) RETURNING id, created_at',
+      [id, Number(req.user.sub), text]
+    );
+    log('COMMENT_ADDED', { username: req.user.username, content_id: id, comment_id: r.rows[0].id });
+    res.status(201).json({
+      id: r.rows[0].id,
+      username: req.user.username,
+      body: text,
+      created_at: r.rows[0].created_at,
+    });
+  } catch (err) {
+    if (err.code === '23503') {   // content_id does not exist
+      return res.status(404).json({ error: 'Not found' });
+    }
+    log('COMMENT_ERROR', { message: err.message });
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
 app.listen(PORT, HOST, () => {
   log('SERVER_START', { host: HOST, port: PORT });
 });

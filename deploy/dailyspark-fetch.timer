@@ -1,0 +1,11 @@
+[Unit]
+Description=Fetch Daily Spark content just after New York midnight
+
+[Timer]
+OnCalendar=*-*-* 00:05:00 America/New_York
+OnBootSec=3min
+Persistent=true
+Unit=dailyspark-fetch.service
+
+[Install]
+WantedBy=timers.target
