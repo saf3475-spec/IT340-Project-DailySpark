@@ -48,10 +48,23 @@ async function fetchJson(url) {
 
 const clip = (s, n) => (s == null ? null : String(s).slice(0, n));
 
-async function getQuote() {
-    const data = await fetchJson('https://zenquotes.io/api/today');
-    const q = Array.isArray(data) ? data[0] : null;
+async function getQuote(d) {
+    let data = await fetchJson('https://zenquotes.io/api/today');
+    let q = Array.isArray(data) ? data[0] : null;
     if (!q || !q.q) throw new Error('unexpected response');
+
+    // Same as the quote we stored for an earlier day? Ask for a random one instead.
+    const prev = await pool.query(
+        `SELECT body FROM content WHERE type = 'quote' AND content_date < $1
+     ORDER BY content_date DESC LIMIT 1`,
+        [d.iso]
+    );
+    if (prev.rows[0] && prev.rows[0].body === q.q) {
+        log('QUOTE_REPEAT', { date: d.iso });
+        data = await fetchJson('https://zenquotes.io/api/random');
+        q = Array.isArray(data) ? data[0] : null;
+        if (!q || !q.q) throw new Error('unexpected response');
+    }
     return { title: null, body: q.q, credit: clip(q.a, 200), image_url: null, source_name: 'ZenQuotes' };
 }
 
@@ -133,7 +146,7 @@ async function main() {
     const d = newYorkDate();
     log('FETCH_START', { date: d.iso });
     const jobs = [
-        ['quote', () => getQuote()],
+        ['quote', () => getQuote(d)],
         ['image', () => getImage(d)],
         ['fact', () => getFact()],
         ['word', () => getWord(d)],
