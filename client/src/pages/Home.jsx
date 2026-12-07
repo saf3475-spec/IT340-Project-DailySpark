@@ -11,7 +11,11 @@ function MissingCard({ type }) {
   return (
     <article className={`card card-${type} card-missing`}>
       <h2 className="card-label">{CARD_LABELS[type]}</h2>
-      <p>Nothing here yet today. Check back soon.</p>
+      <p>
+        {type === 'question'
+          ? <>No question yet today. <Link to="/ask">Suggest one.</Link></>
+          : 'Nothing here yet today. Check back soon.'}
+      </p>
     </article>
   );
 }
@@ -56,7 +60,10 @@ export default function Home() {
           </p>
           {items.length > 0 && <p className="hint">Showing content for {items[0].content_date}</p>}
         </div>
-        <Link className="btn btn-ghost" to="/search">Search and filter</Link>
+        <div className="nav-actions">
+          <Link className="btn" to="/ask">Suggest a question</Link>
+          <Link className="btn btn-ghost" to="/search">Search and filter</Link>
+        </div>
       </div>
 
       {status === 'loading' && <p className="hint">Loading today’s Spark…</p>}
