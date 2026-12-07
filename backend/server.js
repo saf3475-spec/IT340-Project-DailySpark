@@ -9,6 +9,7 @@ const bcrypt = require('bcrypt');
 const { Pool } = require('pg');
 const fs = require('fs');
 const path = require('path');
+const { pickQuestionOfTheDay, newYorkIso } = require('./questions');
 
 const HOST = '192.168.56.11';
 const PORT = 3000;
@@ -466,6 +467,62 @@ app.post('/api/content/:id/comments', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Not found' });
     }
     log('COMMENT_ERROR', { message: err.message });
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// ---- Question submission ----
+const MAX_QUESTIONS_PER_DAY = 5;
+
+app.post('/api/questions', requireAuth, async (req, res) => {
+  const text = req.body && typeof req.body.text === 'string' ? req.body.text.trim() : '';
+  if (text.length < 10 || text.length > 200) {
+    return res.status(400).json({ error: 'Invalid input' });
+  }
+  const userId = Number(req.user.sub);
+  try {
+    const recent = await pool.query(
+      "SELECT COUNT(*)::int AS n FROM questions WHERE user_id = $1 AND created_at > NOW() - INTERVAL '1 day'",
+      [userId]
+    );
+    if (recent.rows[0].n >= MAX_QUESTIONS_PER_DAY) {
+      return res.status(429).json({ error: 'Daily limit reached' });
+    }
+    const r = await pool.query(
+      'INSERT INTO questions (user_id, body) VALUES ($1, $2) RETURNING id',
+      [userId, text]
+    );
+    log('QUESTION_SUBMITTED', { username: req.user.username, question_id: r.rows[0].id });
+
+    // If today already has content but no question yet, put the oldest waiting question up now
+    try {
+      const today = newYorkIso();
+      const has = await pool.query('SELECT 1 FROM content WHERE content_date = $1 LIMIT 1', [today]);
+      if (has.rowCount > 0) {
+        const picked = await pickQuestionOfTheDay(pool, today);
+        if (picked) log('QUESTION_PROMOTED', { date: today, question_id: picked.id });
+      }
+    } catch (err) {
+      log('QUESTION_ERROR', { stage: 'promote', message: err.message });
+    }
+    res.status(201).json({ message: 'Question received' });
+  } catch (err) {
+    log('QUESTION_ERROR', { stage: 'submit', message: err.message });
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// A user's own questions and whether they've been used yet
+app.get('/api/questions/mine', requireAuth, async (req, res) => {
+  try {
+    const r = await pool.query(
+      `SELECT id, body, created_at, used_on::text AS used_on
+       FROM questions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`,
+      [Number(req.user.sub)]
+    );
+    res.json({ questions: r.rows });
+  } catch (err) {
+    log('QUESTION_ERROR', { stage: 'list', message: err.message });
     res.status(500).json({ error: 'Server error' });
   }
 });

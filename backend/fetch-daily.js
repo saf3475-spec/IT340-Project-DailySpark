@@ -4,6 +4,7 @@ require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
+const { pickQuestionOfTheDay } = require('./questions');
 
 const UA = 'DailySparkClassProject/1.0';
 const TIMEOUT_MS = 10000;
@@ -166,6 +167,13 @@ async function main() {
             failures += 1;
             log('FETCH_FAIL', { type, message: err.message });
         }
+    }
+    try {
+        const picked = await pickQuestionOfTheDay(pool, d.iso);
+        log(picked ? 'FETCH_OK' : 'FETCH_SKIPPED', { type: 'question', date: d.iso });
+    } catch (err) {
+        failures += 1;
+        log('FETCH_FAIL', { type: 'question', message: err.message });
     }
     log('FETCH_DONE', { date: d.iso, failures });
     await pool.end();
