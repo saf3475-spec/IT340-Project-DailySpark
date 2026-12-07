@@ -2,6 +2,8 @@
 Description=Daily Spark: fetch today's content from the external APIs
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=1h
+StartLimitBurst=4
 
 [Service]
 Type=oneshot
@@ -10,3 +12,5 @@ WorkingDirectory=/home/be01_saf/IT340-Project-DailySpark/backend
 ExecStart=/usr/bin/node fetch-daily.js
 NoNewPrivileges=true
 PrivateTmp=true
+Restart=on-failure
+RestartSec=5min
