@@ -136,6 +136,14 @@ async function getHistory(d) {
     };
 }
 
+// Used only when ZenQuotes fails, so the card is never empty
+function fallbackQuote(d) {
+    const list = JSON.parse(fs.readFileSync(path.join(__dirname, 'quotes.json'), 'utf8'));
+    const q = list[d.number % list.length];
+    log('QUOTE_FALLBACK', { date: d.iso });
+    return { title: null, body: q.q, credit: q.a, image_url: null, source_name: 'Daily Spark fallback list' };
+}
+
 // Returns 1 if stored, 0 if that type already exists for the date
 async function store(date, type, row) {
     const r = await pool.query(
@@ -151,7 +159,14 @@ async function main() {
     const d = newYorkDate(process.argv[2]);
     log('FETCH_START', { date: d.iso });
     const jobs = [
-        ['quote', () => getQuote(d)],
+        ['quote', async () => {
+            try {
+                return await getQuote(d);
+            } catch (err) {
+                log('FETCH_RETRY', { type: 'quote', message: err.message });
+                return fallbackQuote(d);
+            }
+        }],
         ['image', () => getImage(d)],
         ['fact', () => getFact()],
         ['word', () => getWord(d)],
