@@ -25,15 +25,19 @@ function log(event, details = {}) {
 }
 
 // "Today" means today in New York, so content changes at New York midnight
-function newYorkDate() {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
-    }).formatToParts(new Date());
-    const get = (t) => parts.find((p) => p.type === t).value;
-    const d = { year: get('year'), month: get('month'), day: get('day') };
-    d.iso = `${d.year}-${d.month}-${d.day}`;
-    // Days since 1970: used to pick the same word/event all day, a different one tomorrow
-    d.number = Math.floor(Date.UTC(+d.year, +d.month - 1, +d.day) / 86400000);
+function newYorkDate(override) {
+    let year, month, day;
+    if (override && /^\d{4}-\d{2}-\d{2}$/.test(override)) {
+        [year, month, day] = override.split('-');       // e.g. node fetch-daily.js 2026-12-05
+    } else {
+        const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+        }).formatToParts(new Date());
+        const get = (t) => parts.find((p) => p.type === t).value;
+        year = get('year'); month = get('month'); day = get('day');
+    }
+    const d = { year, month, day, iso: `${year}-${month}-${day}` };
+    d.number = Math.floor(Date.UTC(+year, +month - 1, +day) / 86400000);
     return d;
 }
 
@@ -143,7 +147,7 @@ async function store(date, type, row) {
 }
 
 async function main() {
-    const d = newYorkDate();
+    const d = newYorkDate(process.argv[2]);
     log('FETCH_START', { date: d.iso });
     const jobs = [
         ['quote', () => getQuote(d)],
