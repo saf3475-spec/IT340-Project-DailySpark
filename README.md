@@ -30,9 +30,15 @@ Log path: fe01 and db01 → be01 → log01 (see "Logging").
 - No pfSense and no DMZ: the back end filters traffic and every VM has its own firewall.
 
 Screenshots: ![Host-only network](docs/virtualbox-host-only-network.png)
-![Adapters per VM](docs/virtualbox-vm-adapters.png)
+![Adapters per VM](docs/virtualbox-fe01-adapters.png)
+![Adapters per VM](docs/virtualbox-be01-adapters.png)
+![Adapters per VM](docs/virtualbox-db01-adapters.png)
+![Adapters per VM](docs/virtualbox-log01-adapters.png)
 ![fe01 port forward](docs/virtualbox-port-forward.png)
-![IP and routes](docs/vm-ip-and-routes.png)
+![IP and routes](docs/fe01-ip-and-routes.png)
+![IP and routes](docs/be01-ip-and-routes.png)
+![IP and routes](docs/db01-ip-and-routes.png)
+![IP and routes](docs/log01-ip-and-routes.png)
 
 # Firewall (UFW: default deny inbound and outbound, logging on)
 
